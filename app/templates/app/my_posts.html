@@ -1,0 +1,32 @@
+{% extends "app/base.html" %}
+{% block title %}My posts{% endblock %}
+{% block content %}
+<div class="card" style="max-width:800px;margin:20px auto">
+  <h2>Мои посты</h2>
+  <div id="mine"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function fetchMine(){
+    const r = await fetch('/api/posts/mine/', {credentials:'include'});
+    if (r.status === 200){
+      const data = await r.json();
+      document.getElementById('mine').innerHTML = data.map(p => {
+        const d = new Date(p.created_at);
+        return `<div class="card" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between">
+            <div style="font-weight:700">${p.username}</div>
+            <div style="color:var(--muted)">${d.toLocaleString()}</div>
+          </div>
+          <div style="margin-top:8px;white-space:pre-wrap">${escapeHtml(p.text)}</div>
+          ${p.image ? `<img class="post-image" src="${p.image}">` : ''}
+        </div>`;
+      }).join('') || '<div style="color:var(--muted)">У вас пока нет постов</div>';
+    } else {
+      document.getElementById('mine').innerHTML = '<div style="color:var(--muted)">Войдите чтобы увидеть свои посты</div>';
+    }
+  }
+  document.addEventListener('DOMContentLoaded', fetchMine);
+</script>
+{% endblock %}

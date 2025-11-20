@@ -1,0 +1,143 @@
+{% extends "app/base.html" %}
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<div class="card fade-in" style="max-width:540px;margin:20px auto">
+  <h2>Регистрация</h2>
+
+  <div id="msg" style="color:#ffcccc;padding:6px 0;min-height:20px"></div>
+
+  <form id="registerForm" style="margin-top:8px">
+    {% csrf_token %}
+    <div>
+      <input id="username" name="username" placeholder="username"
+        style="padding:10px;width:100%;border-radius:8px;
+               border:1px solid rgba(255,255,255,0.06);
+               background:transparent;color:inherit" required />
+    </div>
+
+    <div style="margin-top:8px">
+      <input id="password" name="password" type="password" placeholder="password"
+        style="padding:10px;width:100%;border-radius:8px;
+               border:1px solid rgba(255,255,255,0.06);
+               background:transparent;color:inherit" required minlength="8" />
+    </div>
+
+    <div style="margin-top:12px">
+      <button id="registerBtn" class="btn" type="submit">Register</button>
+      <a href="/" style="margin-left:12px;color:var(--muted)">Back</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Получение cookie (стандартная утилита) */
+function getCookie(name) {
+  const value = "; " + document.cookie;
+  const parts = value.split("; " + name + "=");
+  if (parts.length === 2) return parts.pop().split(";").shift();
+  return null;
+}
+
+/* Безопасный POST JSON, возвращает объект {ok:bool, status, data}*/
+async function postJSONRaw(url, body) {
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      body: JSON.stringify(body)
+    });
+    let data = null;
+    try { data = await response.json(); } catch(e){ data = null; }
+    return { ok: response.ok, status: response.status, data };
+  } catch (err) {
+    return { ok: false, status: 0, data: { error: 'Ошибка сети или сервер недоступен' } };
+  }
+}
+
+/* Вывод сообщений в блок msg — умеет массивы и объекты */
+function showMessage(msgEl, payload) {
+  if (!payload) { msgEl.textContent = ''; return; }
+  if (typeof payload === 'string') { msgEl.textContent = payload; return; }
+
+  // Если payload — объект с полями
+  if (Array.isArray(payload)) {
+    msgEl.textContent = payload.join(' ');
+    return;
+  }
+
+  if (typeof payload === 'object') {
+    // Приоритетные поля от DRF: username, password, non_field_errors, detail, error
+    const keys = ['non_field_errors','detail','error','username','password'];
+    for (const k of keys) {
+      if (payload[k]) {
+        if (Array.isArray(payload[k])) { msgEl.textContent = payload[k].join(' '); return; }
+        if (typeof payload[k] === 'string') { msgEl.textContent = payload[k]; return; }
+      }
+    }
+    // Если в объекте поля с массивами/строками — собрать
+    const parts = [];
+    for (const [k,v] of Object.entries(payload)) {
+      if (Array.isArray(v)) parts.push(`${k}: ${v.join(' ')}`);
+      else parts.push(`${k}: ${v}`);
+    }
+    msgEl.textContent = parts.join(' | ');
+    return;
+  }
+
+  msgEl.textContent = 'Неизвестная ошибка';
+}
+
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('registerBtn');
+  const msg = document.getElementById('msg');
+  msg.textContent = '';
+
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+
+  if (!username || !password) {
+    showMessage(msg, 'Введите username и password');
+    return;
+  }
+
+  // Блокируем кнопку пока идёт запрос
+  btn.disabled = true;
+  btn.textContent = 'Отправка...';
+
+  // Регистрация
+  const reg = await postJSONRaw('/api/register/', { username, password });
+
+  if (reg.ok && reg.data && reg.data.id) {
+    // Автологин (если у вас есть /api/login/ которая принимает JSON и ставит сессионный cookie)
+    const login = await postJSONRaw('/api/login/', { username, password });
+    // Если логин успешен (ok true) — редиректим, иначе всё равно редиректим на главную
+    if (login.ok) {
+      window.location.href = '/';
+    } else {
+      // На случай, если login возвращает {ok: true} как поле внутри data
+      if (login.data && login.data.ok) window.location.href = '/';
+      else {
+        // Показываем предупреждение, но оставляем на странице
+        showMessage(msg, login.data || 'Регистрация успешна, но автоматический вход не выполнен.');
+        btn.disabled = false;
+        btn.textContent = 'Register';
+      }
+    }
+  } else {
+    // Ошибка регистрации — показать сообщение
+    const payload = reg.data || { error: 'Ошибка регистрации' };
+    showMessage(msg, payload);
+    btn.disabled = false;
+    btn.textContent = 'Register';
+  }
+});
+</script>
+{% endblock %}

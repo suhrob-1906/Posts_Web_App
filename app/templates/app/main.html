@@ -1,0 +1,120 @@
+{% extends "app/base.html" %}
+{% block title %}Main feed{% endblock %}
+{% block content %}
+<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+  <div style="flex:1;min-width:320px">
+    <div class="card fade-in">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h3>Лента</h3>
+          <div style="color:var(--muted);font-size:13px">Все посты — последние сверху</div>
+        </div>
+        <div>
+          <input id="searchInput" placeholder="Поиск по тексту..." style="padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit">
+          <button id="searchBtn" class="btn" style="padding:8px 10px">Search</button>
+        </div>
+      </div>
+      <div id="posts" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <aside style="width:300px">
+    <div class="card fade-in" style="margin-bottom:12px">
+      <h4>Account</h4>
+      <div id="accountBox" style="color:var(--muted)">
+        <!-- Если не залогинен — покажем форму входа -->
+      </div>
+    </div>
+
+    <div class="card fade-in">
+      <h4>Quick actions</h4>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <a class="btn" href="{% url 'create_post' %}">Create post</a>
+        <a class="btn" href="{% url 'my_posts' %}">My posts</a>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // helper to render a post card
+  function renderPost(p){
+    const d = new Date(p.created_at);
+    const html = `
+      <div class="card" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:700">${p.username}</div>
+          <div style="color:var(--muted);font-size:12px">${d.toLocaleString()}</div>
+        </div>
+        <div style="margin-top:8px;white-space:pre-wrap">${escapeHtml(p.text)}</div>
+        ${p.image ? `<img class="post-image" src="${p.image}" alt="post image">` : ''}
+      </div>
+    `;
+    return html;
+  }
+
+  function escapeHtml(unsafe) {
+    return unsafe
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  async function fetchPosts(q=''){
+    const url = '/api/posts/' + (q ? `?search=${encodeURIComponent(q)}`:'');
+    const r = await fetch(url, {credentials:'include'});
+    if (!r.ok) { document.getElementById('posts').innerHTML = '<div style="color:var(--muted)">Ошибка получения постов</div>'; return; }
+    const data = await r.json();
+    const html = data.map(p => renderPost(p)).join('');
+    document.getElementById('posts').innerHTML = html || '<div style="color:var(--muted)">Постов нет</div>';
+  }
+
+  // account box (login form if not auth)
+  async function updateAccountBox(){
+    const box = document.getElementById('accountBox');
+    // проверим, есть ли юзер (сервер не отдаёт прямой endpoint, используем /api/posts/mine/ — если 403 значит неавториз)
+    const r = await fetch('/api/posts/mine/', {credentials:'include'});
+    if (r.status === 200){
+      // залогинены (получим имя из первого поста или заголовка)
+      const data = await r.json();
+      const username = (data.length && data[0].username) || 'you';
+      box.innerHTML = `<div style="font-weight:700">${username}</div><div style="color:var(--muted);margin-top:6px">You are logged in</div>`;
+    } else {
+      // показать форму логина + ссылка на регистрацию
+      box.innerHTML = `
+        <div id="loginMsg" style="color:#ffc8c8"></div>
+        <input id="li_username" placeholder="username" style="padding:8px;width:100%;border-radius:8px;margin-top:6px">
+        <input id="li_password" type="password" placeholder="password" style="padding:8px;width:100%;border-radius:8px;margin-top:6px">
+        <div style="margin-top:8px"><button id="loginBtn" class="btn">Login</button> <a href="/register/" style="color:var(--muted);margin-left:8px">Register</a></div>
+      `;
+      document.getElementById('loginBtn').addEventListener('click', async ()=>{
+        const u = document.getElementById('li_username').value;
+        const p = document.getElementById('li_password').value;
+        if(!u||!p){ document.getElementById('loginMsg').textContent = 'Введите данные'; return; }
+        const res = await fetch('/api/login/', {
+          method:'POST',
+          credentials:'include',
+          headers: {'Content-Type':'application/json','X-CSRFToken': getCookie('csrftoken')},
+          body: JSON.stringify({username:u,password:p})
+        });
+        const js = await res.json();
+        if (js.ok) location.reload();
+        else document.getElementById('loginMsg').textContent = js.error || 'Ошибка входа';
+      });
+    }
+  }
+
+  document.getElementById('searchBtn').addEventListener('click', ()=>{
+    const q = document.getElementById('searchInput').value.trim();
+    fetchPosts(q);
+  });
+
+  // init
+  document.addEventListener('DOMContentLoaded', ()=>{
+    fetchPosts();
+    updateAccountBox();
+  });
+</script>
+{% endblock %}

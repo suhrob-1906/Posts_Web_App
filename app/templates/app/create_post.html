@@ -1,0 +1,55 @@
+{% extends "app/base.html" %}
+{% block title %}Create Post{% endblock %}
+{% block content %}
+<div class="card" style="max-width:700px;margin:20px auto">
+  <h2>Создать пост</h2>
+  <div id="formMsg" style="color:#ffc8c8"></div>
+  <div style="margin-top:8px">
+    <textarea id="text" placeholder="Напиши что-нибудь..." style="width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit"></textarea>
+  </div>
+  <div style="margin-top:8px">
+    <input id="image" type="file" accept="image/*">
+  </div>
+  <div style="margin-top:12px" class="row">
+    <button id="publishBtn" class="btn">Publish</button>
+    <a href="/" style="color:var(--muted);margin-left:12px">Back</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('publishBtn').addEventListener('click', async () => {
+    const text = document.getElementById('text').value.trim();
+    const imageInput = document.getElementById('image');
+    const formMsg = document.getElementById('formMsg');
+    formMsg.textContent = '';
+
+    if (!text) { formMsg.textContent = 'Текст обязателен'; return; }
+    if (!imageInput.files || imageInput.files.length === 0) { formMsg.textContent = 'Добавь изображение'; return; }
+
+    const file = imageInput.files[0];
+    // Простая проверка расширения
+    const allowed = ['jpg','jpeg','png','gif','webp'];
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!allowed.includes(ext)) { formMsg.textContent = 'Только изображения'; return; }
+
+    const fd = new FormData();
+    fd.append('text', text);
+    fd.append('image', file);
+
+    const resp = await fetch('/api/posts/', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {'X-CSRFToken': getCookie('csrftoken')},
+      body: fd
+    });
+    if (resp.status === 201 || resp.status === 200) {
+      location.href = '/';
+    } else {
+      const j = await resp.json();
+      formMsg.textContent = JSON.stringify(j);
+    }
+  });
+</script>
+{% endblock %}
